@@ -262,12 +262,16 @@ export function ScannerView() {
           {cameraError && <div className="alert-error">{cameraError}</div>}
 
           <div className="camera-viewport">
-            <video ref={videoRef} playsInline muted autoPlay />
+            <video
+              ref={videoRef}
+              playsInline
+              muted
+              autoPlay
+              style={{ display: cameraActive ? 'block' : 'none' }}
+            />
             <canvas ref={canvasRef} className="camera-hidden-canvas" aria-hidden="true" />
             {cameraActive && <div className="camera-reticle" />}
-            {!cameraActive && (
-              <span style={{ color: '#b5b1a6', fontSize: '0.88rem' }}>Camera off</span>
-            )}
+            {!cameraActive && <span className="camera-off-label">Camera off</span>}
           </div>
 
           <div style={{ display: 'flex', gap: '0.6rem', marginBottom: '1.1rem' }}>
