@@ -6,12 +6,18 @@ export class AuthService {
   private readonly jwtSecret: string;
   private readonly qrSecret: string;
   private readonly jwtExpiresIn: string;
+  private readonly dummyPasswordHash: string;
   private readonly saltRounds = 10;
 
   constructor() {
-    this.jwtSecret = process.env.JWT_SECRET;
-    this.qrSecret = process.env.QR_SECRET;
-    this.jwtExpiresIn = process.env.JWT_EXPIRES_IN;
+    this.jwtSecret = process.env.JWT_SECRET!;
+    this.qrSecret = process.env.QR_SECRET!;
+    this.jwtExpiresIn = process.env.JWT_EXPIRES_IN!;
+    this.dummyPasswordHash = '$2b$10$GBprf8a4EnxRNN4AGto7VUbje9VRrry5PjymS12/CkovSKuMFMa5U';
+  }
+
+  getDummyPasswordHash(): string {
+    return this.dummyPasswordHash;
   }
 
   async hashPassword(plainPassword: string): Promise<string> {

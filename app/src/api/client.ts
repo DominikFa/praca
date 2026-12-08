@@ -13,6 +13,18 @@ import type {
 
 const BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
+export class ApiError extends Error {
+  public readonly status: number;
+  public readonly isOffline: boolean;
+
+  constructor(message: string, status: number, isOffline = false) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.isOffline = isOffline;
+  }
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = localStorage.getItem('auth_token');
   const headers = new Headers(options.headers);
@@ -24,10 +36,15 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const response = await fetch(`${BASE_URL}${path}`, {
-    ...options,
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${BASE_URL}${path}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new ApiError('Unable to reach the server. Check your internet connection.', 0, true);
+  }
 
   if (response.status === 204) {
     return undefined as T;
@@ -35,7 +52,11 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(data.error || `Request failed with status ${response.status}`);
+    throw new ApiError(
+      data.error || `Request failed with status ${response.status}`,
+      response.status,
+      false
+    );
   }
 
   return data as T;

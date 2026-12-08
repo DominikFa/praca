@@ -15,3 +15,14 @@ export function isMobileDevice(): boolean {
 
   return isHandheldUA || isIPadOS;
 }
+
+export function isIosSafari(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  const isIos =
+    /iPhone|iPad|iPod/i.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isWebKit = /WebKit/i.test(ua);
+  const isOtherIosBrowser = /CriOS|FxiOS|OPiOS|EdgiOS/i.test(ua);
+  return isIos && isWebKit && !isOtherIosBrowser;
+}

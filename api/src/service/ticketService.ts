@@ -203,6 +203,7 @@ export class TicketService {
     const result = await this.db.query<{
       found_id: number | null;
       organizer_id: number | null;
+      current_status: TicketStatus | null;
       ticket: {
         id: number;
         event_id: number;
@@ -224,11 +225,13 @@ export class TicketService {
          FROM target tg
          WHERE t.id = tg.id
            AND tg.organizer_id = $2::int
+           AND tg.status = 'ACTIVE'
          RETURNING t.id, t.event_id, t.reservation_id, t.status, t.owner_id
        )
        SELECT
          tg.id AS found_id,
          tg.organizer_id,
+         tg.status AS current_status,
          (SELECT row_to_json(u) FROM updated u) AS ticket
        FROM (SELECT 1) dummy
        LEFT JOIN target tg ON TRUE`,
@@ -241,6 +244,12 @@ export class TicketService {
     }
     if (row.organizer_id !== organizerId) {
       throw new HttpError(403, 'You do not own the event for this ticket');
+    }
+    if (row.current_status !== 'ACTIVE') {
+      throw new HttpError(
+        409,
+        `Only ACTIVE tickets can be invalidated (current status: ${row.current_status})`
+      );
     }
 
     return row.ticket;

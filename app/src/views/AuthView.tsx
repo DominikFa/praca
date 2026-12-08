@@ -4,6 +4,8 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import './AuthView.css';
 
+const MIN_PASSWORD_LENGTH = 15;
+
 export function AuthView() {
   const { login, register } = useAuth();
   const { theme, toggleTheme } = useTheme();
@@ -19,6 +21,12 @@ export function AuthView() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (mode === 'register' && password.length < MIN_PASSWORD_LENGTH) {
+      setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`);
+      return;
+    }
+
     setSubmitting(true);
 
     try {
@@ -74,7 +82,7 @@ export function AuthView() {
         <div className="auth-body">
           {error && <div className="alert-error">{error}</div>}
 
-          <form onSubmit={handleSubmit}>
+          <form onSubmit={(e) => void handleSubmit(e)}>
             {mode === 'register' && (
               <div className="form-field">
                 <label htmlFor="auth-name">Name or Nickname</label>
@@ -110,12 +118,19 @@ export function AuthView() {
                 id="auth-password"
                 type="password"
                 className="input"
-                placeholder="••••••••"
+                placeholder="•••••••••••••••"
+                minLength={mode === 'register' ? MIN_PASSWORD_LENGTH : undefined}
+                maxLength={128}
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
               />
+              {mode === 'register' && (
+                <small style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                  Minimum {MIN_PASSWORD_LENGTH} characters (no special character rules required).
+                </small>
+              )}
             </div>
 
             <button type="submit" className="btn btn-primary btn-block" disabled={submitting}>

@@ -15,7 +15,12 @@ export interface UserSearchResult {
   maskedLogin: string;
 }
 
+export const MIN_PASSWORD_LENGTH = 15;
+export const MAX_PASSWORD_LENGTH = 128;
+
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const GENERIC_REGISTRATION_ERROR =
+  'Unable to complete registration with the provided details. Please check your input or sign in if you already have an account.';
 
 export class UserService {
   constructor(
@@ -28,6 +33,19 @@ export class UserService {
     return `${visible}***`;
   }
 
+  private validatePassword(password: string): void {
+    if (
+      typeof password !== 'string' ||
+      password.length < MIN_PASSWORD_LENGTH ||
+      password.length > MAX_PASSWORD_LENGTH
+    ) {
+      throw new HttpError(
+        400,
+        `Password must be between ${MIN_PASSWORD_LENGTH} and ${MAX_PASSWORD_LENGTH} characters long`
+      );
+    }
+  }
+
   async register(
     name: string,
     login: string,
@@ -36,12 +54,14 @@ export class UserService {
     const trimmedName = name?.trim();
     const normalizedEmail = login?.trim().toLowerCase();
 
-    if (!trimmedName || !normalizedEmail || !password || password.length < 6) {
-      throw new HttpError(400, 'Name, email, and a password of at least 6 characters are required');
+    if (!trimmedName || !normalizedEmail || !password) {
+      throw new HttpError(400, GENERIC_REGISTRATION_ERROR);
     }
 
+    this.validatePassword(password);
+
     if (!EMAIL_REGEX.test(normalizedEmail)) {
-      throw new HttpError(400, 'Please enter a valid email address');
+      throw new HttpError(400, GENERIC_REGISTRATION_ERROR);
     }
 
     const passwordHash = await this.authService.hashPassword(password);
@@ -56,7 +76,7 @@ export class UserService {
     );
 
     if (result.rowCount === 0) {
-      throw new HttpError(409, 'An account with this email already exists');
+      throw new HttpError(400, GENERIC_REGISTRATION_ERROR);
     }
 
     const user = result.rows[0];
@@ -85,13 +105,11 @@ export class UserService {
       normalizedEmail,
     ]);
 
-    if (result.rowCount === 0) {
-      throw new HttpError(401, 'Invalid email or password');
-    }
-
     const row = result.rows[0];
-    const valid = await this.authService.comparePassword(password, row.password_hash);
-    if (!valid) {
+    const hashToCompare = row ? row.password_hash : this.authService.getDummyPasswordHash();
+    const valid = await this.authService.comparePassword(password, hashToCompare);
+
+    if (!row || !valid) {
       throw new HttpError(401, 'Invalid email or password');
     }
 
@@ -142,9 +160,7 @@ export class UserService {
     }
 
     if (updates.password !== undefined) {
-      if (updates.password.length < 6) {
-        throw new HttpError(400, 'Password must be at least 6 characters long');
-      }
+      this.validatePassword(updates.password);
       const passwordHash = await this.authService.hashPassword(updates.password);
       fields.push(`password_hash = $${idx++}::varchar`);
       values.push(passwordHash);

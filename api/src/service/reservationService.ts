@@ -274,6 +274,7 @@ export class ReservationService {
       owner_user_id: number | null;
       original_status: ReservationStatus | null;
       has_used: boolean;
+      has_inactive: boolean;
       reservation: ReservationRecord | null;
     }>(
       `WITH target_res AS (
@@ -282,10 +283,23 @@ export class ReservationService {
          WHERE id = $1::int
          FOR UPDATE
        ),
+       locked_tickets AS (
+         SELECT id, status, owner_id
+         FROM "ticket"
+         WHERE reservation_id = $1::int
+         ORDER BY id ASC
+         FOR UPDATE
+       ),
        has_used_ticket AS (
          SELECT 1 AS used
-         FROM "ticket"
-         WHERE reservation_id = $1::int AND status = 'USED'
+         FROM locked_tickets
+         WHERE status = 'USED'
+         LIMIT 1
+       ),
+       has_non_active_ticket AS (
+         SELECT 1 AS inactive
+         FROM locked_tickets
+         WHERE status <> 'ACTIVE' OR owner_id <> $2::int
          LIMIT 1
        ),
        can_cancel AS (
@@ -294,6 +308,13 @@ export class ReservationService {
          WHERE tr.user_id = $2::int
            AND tr.status IN ('PENDING', 'CONFIRMED')
            AND NOT EXISTS (SELECT 1 FROM has_used_ticket)
+           AND (
+             tr.status = 'PENDING'
+             OR (
+               EXISTS (SELECT 1 FROM locked_tickets)
+               AND NOT EXISTS (SELECT 1 FROM has_non_active_ticket)
+             )
+           )
        ),
        invalidated_tickets AS (
          UPDATE "ticket" t
@@ -301,6 +322,7 @@ export class ReservationService {
          FROM can_cancel cc
          WHERE t.reservation_id = cc.id
            AND cc.status = 'CONFIRMED'
+           AND t.status = 'ACTIVE'
          RETURNING t.id
        ),
        cancelled_res AS (
@@ -322,6 +344,7 @@ export class ReservationService {
          tr.user_id AS owner_user_id,
          tr.status AS original_status,
          EXISTS (SELECT 1 FROM has_used_ticket) AS has_used,
+         EXISTS (SELECT 1 FROM has_non_active_ticket) AS has_inactive,
          (SELECT row_to_json(cr) FROM cancelled_res cr) AS reservation
        FROM (SELECT 1) dummy
        LEFT JOIN target_res tr ON TRUE`,
@@ -341,8 +364,14 @@ export class ReservationService {
     if (row.has_used) {
       throw new HttpError(409, 'Cannot cancel a reservation with already used tickets');
     }
+    if (row.has_inactive || !row.reservation) {
+      throw new HttpError(
+        409,
+        'Cannot cancel reservation because one or more tickets are no longer active'
+      );
+    }
 
-    return row.reservation!;
+    return row.reservation;
   }
 
   async getEventReservations(eventId: number, organizerId: number) {

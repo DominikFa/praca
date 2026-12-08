@@ -1,29 +1,51 @@
-.PWABadge-container {
-    padding: 0;
-    margin: 0;
-    width: 0;
-    height: 0;
+.PWABadge {
+  position: fixed;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  z-index: 1000;
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
 }
+
 .PWABadge-toast {
-    position: fixed;
-    right: 0;
-    bottom: 0;
-    margin: 16px;
-    padding: 12px;
-    border: 1px solid #8885;
-    border-radius: 4px;
-    z-index: 1;
-    text-align: left;
-    box-shadow: 3px 4px 5px 0 #8885;
-    background-color: white;
+  pointer-events: auto;
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  border-left: 4px solid var(--accent-primary);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-lg);
 }
-.PWABadge-toast-message {
-    margin-bottom: 8px;
+
+.PWABadge-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
 }
-.PWABadge-toast-button {
-    border: 1px solid #8885;
-    outline: none;
-    margin-right: 5px;
-    border-radius: 2px;
-    padding: 3px 10px;
+
+.PWABadge-title {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.PWABadge-message {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.PWABadge-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
 }

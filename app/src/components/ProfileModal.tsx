@@ -4,6 +4,8 @@ import { useTheme } from '../context/ThemeContext';
 import { Modal } from './Modal';
 import './ProfileModal.css';
 
+const MIN_PASSWORD_LENGTH = 15;
+
 interface ProfileModalProps {
   open: boolean;
   onClose: () => void;
@@ -39,7 +41,11 @@ export function ProfileModal({ open, onClose }: ProfileModalProps) {
     if (name.trim() && name.trim() !== user.name) {
       payload.name = name.trim();
     }
-    if (password.trim()) {
+    if (password.length > 0) {
+      if (password.length < MIN_PASSWORD_LENGTH) {
+        setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`);
+        return;
+      }
       payload.password = password;
     }
 
@@ -75,7 +81,7 @@ export function ProfileModal({ open, onClose }: ProfileModalProps) {
       {error && <div className="alert-error">{error}</div>}
       {success && <div className="alert-success">{success}</div>}
 
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={(e) => void handleSubmit(e)}>
         <div className="form-field">
           <label htmlFor="profile-name">Name or Nickname</label>
           <input
@@ -93,7 +99,9 @@ export function ProfileModal({ open, onClose }: ProfileModalProps) {
             id="profile-pass"
             type="password"
             className="input"
-            placeholder="Leave blank to keep current"
+            minLength={MIN_PASSWORD_LENGTH}
+            maxLength={128}
+            placeholder={`Leave blank to keep current (min. ${MIN_PASSWORD_LENGTH} chars)`}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />

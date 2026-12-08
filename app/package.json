@@ -1,7 +1,7 @@
 {
-  "name": "app",
+  "name": "ticket-pwa-app",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "jspdf": "^4.2.1",
+    "jsqr": "^1.4.0",
+    "mkcert": "^3.2.0",
     "qrcode": "^1.5.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
@@ -32,13 +34,6 @@
     "typescript-eslint": "^8.45.0",
     "vite": "^7.1.9",
     "vite-plugin-mkcert": "^2.1.0",
-    "vite-plugin-pwa": "^1.1.0",
-    "workbox-core": "^7.3.0",
-    "workbox-window": "^7.4.0"
-  },
-  "overrides": {
-    "sharp": "^0.35.5",
-    "glob": "^14.0.2",
-    "sharp-ico": "^0.1.5"
+    "vite-plugin-pwa": "^1.1.0"
   }
 }

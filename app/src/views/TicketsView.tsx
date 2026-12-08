@@ -1,37 +1,97 @@
-import { useEffect, useState } from 'react';
-import { api } from '../api/client';
+import { useCallback, useEffect, useState } from 'react';
+import { api, ApiError } from '../api/client';
 import { Modal } from '../components/Modal';
 import { UserSearchDrawer } from '../components/UserSearchDrawer';
+import { useAuth } from '../context/AuthContext';
 import type { TicketRecord } from '../types';
 import { downloadTicketPdf, generateQrDataUrl } from '../utils/ticketGenerator';
 import './TicketsView.css';
 
+interface CachedTicketsEntry {
+  tickets: TicketRecord[];
+  cachedAt: string;
+}
+
+function getTicketCacheKey(userId: number): string {
+  return `eventpass_tickets_cache_${userId}`;
+}
+
+function readCachedTickets(userId: number): CachedTicketsEntry | null {
+  try {
+    const raw = localStorage.getItem(getTicketCacheKey(userId));
+    return raw ? (JSON.parse(raw) as CachedTicketsEntry) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedTickets(userId: number, tickets: TicketRecord[]): string {
+  const cachedAt = new Date().toISOString();
+  localStorage.setItem(getTicketCacheKey(userId), JSON.stringify({ tickets, cachedAt }));
+  return cachedAt;
+}
+
 export function TicketsView() {
+  const { user } = useAuth();
   const [tickets, setTickets] = useState<TicketRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isOfflineData, setIsOfflineData] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
 
   const [activeTicket, setActiveTicket] = useState<TicketRecord | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
 
   const [transferTicket, setTransferTicket] = useState<TicketRecord | null>(null);
 
-  const loadTickets = async () => {
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  const loadTickets = useCallback(async () => {
+    if (!user) return;
     setLoading(true);
     setError(null);
+
     try {
       const data = await api.getMyTickets();
       setTickets(data);
+      const syncedAt = writeCachedTickets(user.id, data);
+      setLastSyncedAt(syncedAt);
+      setIsOfflineData(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load tickets');
+      const cached = readCachedTickets(user.id);
+      if (cached) {
+        setTickets(cached.tickets);
+        setLastSyncedAt(cached.cachedAt);
+        setIsOfflineData(true);
+      } else {
+        setError(
+          err instanceof ApiError && err.isOffline
+            ? 'You are offline and no locally saved tickets were found. Connect to the internet to sync your wallet.'
+            : err instanceof Error
+            ? err.message
+            : 'Failed to load tickets'
+        );
+      }
     } finally {
       setLoading(false);
     }
-  };
+  }, [user]);
 
   useEffect(() => {
-    loadTickets();
-  }, []);
+    void loadTickets();
+  }, [loadTickets]);
 
   const openQrModal = async (ticket: TicketRecord) => {
     setActiveTicket(ticket);
@@ -52,19 +112,30 @@ export function TicketsView() {
         <div>
           <h1 className="page-title">My Tickets</h1>
         </div>
-        <button type="button" className="btn btn-sm" onClick={loadTickets}>
+        <button
+          type="button"
+          className="btn btn-sm"
+          disabled={loading || !isOnline}
+          onClick={() => void loadTickets()}
+        >
           Refresh
         </button>
       </div>
+
+      {(!isOnline || isOfflineData) && (
+        <div className="alert-info">
+          <strong>Offline mode:</strong> Showing locally cached tickets
+          {lastSyncedAt ? ` (last synced ${new Date(lastSyncedAt).toLocaleString()})` : ''}.
+          QR code display and PDF export remain available without an internet connection.
+        </div>
+      )}
 
       {error && <div className="alert-error">{error}</div>}
 
       {loading ? (
         <p style={{ color: 'var(--text-secondary)' }}>Loading tickets...</p>
       ) : tickets.length === 0 ? (
-        <div className="empty-state">
-          You don't have any tickets yet.
-        </div>
+        <div className="empty-state">You don't have any tickets yet.</div>
       ) : (
         <div className="tickets-grid">
           {tickets.map((ticket) => {
@@ -89,7 +160,13 @@ export function TicketsView() {
                     </span>
                   </div>
 
-                  <div style={{ marginTop: '0.75rem', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                  <div
+                    style={{
+                      marginTop: '0.75rem',
+                      fontSize: '0.85rem',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
                     <div>
                       <strong>Holder:</strong> {ticket.owner_name}
                     </div>
@@ -104,14 +181,14 @@ export function TicketsView() {
                     type="button"
                     className="btn btn-sm btn-primary"
                     disabled={!isActive}
-                    onClick={() => openQrModal(ticket)}
+                    onClick={() => void openQrModal(ticket)}
                   >
                     Show QR
                   </button>
                   <button
                     type="button"
                     className="btn btn-sm"
-                    onClick={() => downloadTicketPdf(ticket)}
+                    onClick={() => void downloadTicketPdf(ticket)}
                   >
                     PDF
                   </button>
@@ -119,6 +196,12 @@ export function TicketsView() {
                     <button
                       type="button"
                       className="btn btn-sm btn-secondary"
+                      disabled={!isOnline}
+                      title={
+                        !isOnline
+                          ? 'Transferring tickets requires an active internet connection'
+                          : undefined
+                      }
                       onClick={() => setTransferTicket(ticket)}
                     >
                       Transfer
@@ -149,7 +232,13 @@ export function TicketsView() {
               </div>
             </div>
 
-            <div style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', marginBottom: '1rem' }}>
+            <div
+              style={{
+                fontSize: '0.86rem',
+                color: 'var(--text-secondary)',
+                marginBottom: '1rem',
+              }}
+            >
               <div>
                 <strong>Starts:</strong> {new Date(activeTicket.event_start).toLocaleString()}
               </div>
@@ -161,7 +250,7 @@ export function TicketsView() {
             <button
               type="button"
               className="btn btn-secondary btn-block"
-              onClick={() => downloadTicketPdf(activeTicket)}
+              onClick={() => void downloadTicketPdf(activeTicket)}
             >
               Download PDF
             </button>
@@ -176,7 +265,8 @@ export function TicketsView() {
         onClose={() => setTransferTicket(null)}
         extraFields={
           <div className="alert-info">
-            Your current ticket (#{transferTicket?.id}) will be canceled and a new active ticket will be sent to the selected user.
+            Your current ticket (#{transferTicket?.id}) will be canceled and a new active ticket
+            will be sent to the selected user.
           </div>
         }
         onConfirm={async (recipient) => {

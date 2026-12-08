@@ -247,6 +247,20 @@ export class EventService {
          WHERE t.organizer_id = $2::int
            AND NOT EXISTS (SELECT 1 FROM has_active_res)
        ),
+       del_logs AS (
+         DELETE FROM "verification_logs"
+         WHERE ticket_id IN (
+           SELECT id FROM "ticket" WHERE event_id IN (SELECT id FROM can_delete)
+         )
+       ),
+       del_tickets AS (
+         DELETE FROM "ticket"
+         WHERE event_id IN (SELECT id FROM can_delete)
+       ),
+       del_reservations AS (
+         DELETE FROM "reservation"
+         WHERE event_id IN (SELECT id FROM can_delete)
+       ),
        del_perms AS (
          DELETE FROM "verification_permission"
          WHERE event_id IN (SELECT id FROM can_delete)

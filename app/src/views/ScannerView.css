@@ -1,3 +1,9 @@
+.scanner-page {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
 
 .scanner-card {
   background: var(--bg-surface);
@@ -25,6 +31,11 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
+}
+
+.camera-hidden-canvas {
+  display: none;
 }
 
 .camera-reticle {
@@ -55,4 +66,19 @@
   background: var(--status-danger-bg);
   border-color: var(--status-danger-fg);
   color: var(--status-danger-fg);
+}
+
+
+@media (max-width: 480px) {
+  .scanner-card {
+    padding: 0.85rem;
+  }
+
+  .scanner-card .input {
+    font-size: 16px;
+  }
+
+  .camera-viewport {
+    aspect-ratio: 1 / 1;
+  }
 }
