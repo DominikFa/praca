@@ -5,4 +5,4 @@ api/.env
 *.d.ts
 *.js.map
 *.d.ts.map
-app/dist
+dist
