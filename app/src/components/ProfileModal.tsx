@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import type { UserProfile } from '../types';
 import { Modal } from './Modal';
 import './ProfileModal.css';
 
@@ -11,26 +12,20 @@ interface ProfileModalProps {
   onClose: () => void;
 }
 
-export function ProfileModal({ open, onClose }: ProfileModalProps) {
-  const { user, updateProfile, logout } = useAuth();
+interface ProfileModalContentProps {
+  user: UserProfile;
+  onClose: () => void;
+}
+
+function ProfileModalContent({ user, onClose }: ProfileModalContentProps) {
+  const { updateProfile, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
 
-  const [name, setName] = useState(user?.name ?? '');
+  const [name, setName] = useState(user.name);
   const [password, setPassword] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (open && user) {
-      setName(user.name);
-      setPassword('');
-      setError(null);
-      setSuccess(null);
-    }
-  }, [open, user]);
-
-  if (!user) return null;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -67,7 +62,7 @@ export function ProfileModal({ open, onClose }: ProfileModalProps) {
   };
 
   return (
-    <Modal open={open} title="Profile" onClose={onClose}>
+    <>
       <div className="profile-summary">
         <div>
           <div style={{ fontWeight: 700 }}>{user.name}</div>
@@ -123,12 +118,23 @@ export function ProfileModal({ open, onClose }: ProfileModalProps) {
           className="btn btn-danger"
           onClick={() => {
             onClose();
-            logout();
+            void logout();
           }}
         >
           Sign Out
         </button>
       </div>
+    </>
+  );
+}
+
+export function ProfileModal({ open, onClose }: ProfileModalProps) {
+  const { user } = useAuth();
+  if (!user) return null;
+
+  return (
+    <Modal open={open} title="Profile" onClose={onClose}>
+      {open && <ProfileModalContent key={user.id} user={user} onClose={onClose} />}
     </Modal>
   );
 }

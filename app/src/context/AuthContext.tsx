@@ -1,9 +1,10 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { api, ApiError } from '../api/client';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { api, ApiError, setUnauthorizedHandler } from '../api/client';
 import type { UserProfile } from '../types';
 
 const TOKEN_STORAGE_KEY = 'auth_token';
 const USER_CACHE_STORAGE_KEY = 'cached_user_profile';
+const TICKETS_CACHE_PREFIX = 'eventpass_tickets_cache_';
 
 interface AuthContextValue {
   user: UserProfile | null;
@@ -12,7 +13,7 @@ interface AuthContextValue {
   login: (login: string, password: string) => Promise<void>;
   register: (name: string, login: string, password: string) => Promise<void>;
   updateProfile: (updates: { name?: string; password?: string }) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -23,6 +24,45 @@ function readCachedUser(): UserProfile | null {
     return raw ? (JSON.parse(raw) as UserProfile) : null;
   } catch {
     return null;
+  }
+}
+
+async function clearOfflineTicketsCache(): Promise<void> {
+  const keysToRemove: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key && key.startsWith(TICKETS_CACHE_PREFIX)) {
+      keysToRemove.push(key);
+    }
+  }
+  for (const key of keysToRemove) {
+    localStorage.removeItem(key);
+  }
+
+  if (typeof window !== 'undefined' && 'caches' in window) {
+    try {
+      const cacheNames = await window.caches.keys();
+      await Promise.all(
+        cacheNames.map(async (cacheName) => {
+          const cache = await window.caches.open(cacheName);
+          const requests = await cache.keys();
+          await Promise.all(
+            requests
+              .filter((req) => {
+                try {
+                  const { pathname } = new URL(req.url);
+                  return pathname === '/api/tickets/my' || pathname.endsWith('/api/tickets/my');
+                } catch {
+                  return false;
+                }
+              })
+              .map((req) => cache.delete(req))
+          );
+        })
+      );
+    } catch {
+      // Ignore Cache Storage errors in restricted contexts
+    }
   }
 }
 
@@ -42,10 +82,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsOfflineSession(false);
   };
 
+const clearSession = useCallback(async () => {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    localStorage.removeItem(USER_CACHE_STORAGE_KEY);
+    setUser(null);
+    setIsOfflineSession(false);
+    await clearOfflineTicketsCache();
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      void clearSession();
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [clearSession]);
+
   useEffect(() => {
     const token = localStorage.getItem(TOKEN_STORAGE_KEY);
     if (!token) {
-      setLoading(false);
       return;
     }
 
@@ -58,10 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
       .catch((err: unknown) => {
         if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-          localStorage.removeItem(TOKEN_STORAGE_KEY);
-          localStorage.removeItem(USER_CACHE_STORAGE_KEY);
-          setUser(null);
-          setIsOfflineSession(false);
+          void clearSession();
         } else {
           const cached = readCachedUser();
           if (cached) {
@@ -71,7 +122,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [clearSession]);
 
   const login = async (loginValue: string, password: string) => {
     const res = await api.login({ login: loginValue, password });
@@ -89,12 +140,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(updated);
   };
 
-  const logout = () => {
-    localStorage.removeItem(TOKEN_STORAGE_KEY);
-    localStorage.removeItem(USER_CACHE_STORAGE_KEY);
-    setUser(null);
-    setIsOfflineSession(false);
-  };
+  const logout = clearSession;
 
   return (
     <AuthContext.Provider
@@ -105,6 +151,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth must be used within AuthProvider');

@@ -49,12 +49,28 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
           {
+            urlPattern: ({ request }) =>
+              request.destination === 'script' ||
+              request.destination === 'style' ||
+              request.destination === 'font',
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'pwa-app-views-cache',
+              expiration: {
+                maxEntries: 100,
+                maxAgeSeconds: 60 * 60 * 24 * 7,
+              },
+              cacheableResponse: {
+                statuses: [200],
+              },
+            },
+          },
+          {
             urlPattern: ({ url }) =>
               url.pathname === '/api/tickets/my' || url.pathname === '/api/users/me',
-            handler: 'NetworkFirst',
+            handler: 'StaleWhileRevalidate',
             options: {
               cacheName: 'pwa-user-wallet-cache',
-              networkTimeoutSeconds: 4,
               expiration: {
                 maxEntries: 20,
                 maxAgeSeconds: 60 * 60 * 24 * 14,
@@ -66,7 +82,6 @@ export default defineConfig({
           },
         ],
       },
-
 
       devOptions: {
         enabled: true,

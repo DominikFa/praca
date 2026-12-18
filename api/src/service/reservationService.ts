@@ -16,7 +16,7 @@ export class ReservationService {
 
   constructor(private readonly db: Pool) {}
 
-  startExpirationWorker(intervalMs = 60_000): void {
+  startExpirationWorker(intervalMs: number): void {
     if (this.expirationTimer) return;
     this.expirationTimer = setInterval(() => {
       this.expireOverdueReservations().catch((err) => {

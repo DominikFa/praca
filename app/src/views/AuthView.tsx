@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import './AuthView.css';
@@ -47,10 +47,10 @@ export function AuthView() {
     <div className="auth-page">
       <div className="auth-card">
         <div className="auth-header">
-          <div className="brand-mark">
+          <Link to="/events" className="brand-mark">
             <span className="brand-stamp">EP</span>
             <span>EventPass</span>
-          </div>
+          </Link>
           <button type="button" className="btn btn-sm" onClick={toggleTheme}>
             {theme === 'light' ? 'Dark' : 'Light'}
           </button>

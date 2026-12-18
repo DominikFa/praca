@@ -24,6 +24,7 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
+    "autocannon": "^9.0.0",
     "bcrypt": "^6.0.0",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",

@@ -84,8 +84,8 @@ export class EventService {
       throw new HttpError(400, 'Event start date must be earlier than end date');
     }
 
-    if (!Number.isInteger(data.slots) || data.slots < 0) {
-      throw new HttpError(400, 'Slots must be a non-negative integer');
+    if (!Number.isInteger(data.slots) || data.slots < 1) {
+      throw new HttpError(400, 'Slots must be a positive integer');
     }
 
     if (typeof data.price !== 'number' || Number.isNaN(data.price) || data.price < 0) {
@@ -141,8 +141,8 @@ export class EventService {
       nextEndIso = d.toISOString();
     }
 
-    if (updates.slots !== undefined && (!Number.isInteger(updates.slots) || updates.slots < 0)) {
-      throw new HttpError(400, 'Slots must be a non-negative integer');
+    if (updates.slots !== undefined && (!Number.isInteger(updates.slots) || updates.slots < 1)) {
+      throw new HttpError(400, 'Slots must be a positive integer');
     }
 
     if (
@@ -332,7 +332,7 @@ export class EventService {
       .map((row) => ({
         userId: row.user_id,
         name: row.name,
-        maskedLogin: UserService.maskLogin(row.login),
+        maskedLogin: UserService.maskLogin(row.login ?? ''),
         start: row.start,
         end: row.end,
       }));

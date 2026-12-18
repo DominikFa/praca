@@ -289,6 +289,7 @@ export class TicketService {
       owner_name: string | null;
       event_name: string | null;
       outcome: VerificationLogResult | null;
+      first_scanned_at: Date | string | null;
     }>(
       `WITH target_ticket AS (
          SELECT
@@ -311,7 +312,20 @@ export class TicketService {
              ON vp.event_id = e.id AND vp.user_id = $3::int
            WHERE e.id = $2::int
              AND (e.organizer_id = $3::int OR (vp.user_id IS NOT NULL AND NOW() BETWEEN vp.start AND vp."end"))
-         ) AS is_authorized
+         ) AS is_authorized_selected
+       ),
+       ticket_event_auth AS (
+         SELECT
+           tt.id AS ticket_id,
+           EXISTS (
+             SELECT 1
+             FROM "event" e
+             LEFT JOIN "verification_permission" vp
+               ON vp.event_id = e.id AND vp.user_id = $3::int
+             WHERE e.id = tt.event_id
+               AND (e.organizer_id = $3::int OR (vp.user_id IS NOT NULL AND NOW() BETWEEN vp.start AND vp."end"))
+           ) AS is_authorized_ticket
+         FROM target_ticket tt
        ),
        evaluated AS (
          SELECT
@@ -319,7 +333,8 @@ export class TicketService {
            tt.owner_name,
            tt.event_name,
            CASE
-             WHEN NOT sa.is_authorized THEN 'UNAUTHORIZED'::verification_logs_result
+             WHEN NOT sa.is_authorized_selected THEN 'UNAUTHORIZED'::verification_logs_result
+             WHEN tt.event_id <> $2::int AND NOT tea.is_authorized_ticket THEN 'UNAUTHORIZED'::verification_logs_result
              WHEN tt.event_id <> $2::int OR $4::int <> $2::int THEN 'WRONG_EVENT'::verification_logs_result
              WHEN tt.status = 'USED' THEN 'ALREADY_USED'::verification_logs_result
              WHEN tt.status = 'INVALIDATED' THEN 'INVALID'::verification_logs_result
@@ -327,6 +342,16 @@ export class TicketService {
            END AS outcome
          FROM target_ticket tt
          CROSS JOIN scanner_auth sa
+         JOIN ticket_event_auth tea ON tea.ticket_id = tt.id
+       ),
+       first_valid_scan AS (
+         SELECT vl.scanned_at
+         FROM "verification_logs" vl
+         JOIN evaluated ev ON ev.ticket_id = vl.ticket_id
+         WHERE ev.outcome = 'ALREADY_USED'
+           AND vl.result = 'VALID'
+         ORDER BY vl.scanned_at ASC
+         LIMIT 1
        ),
        mark_used AS (
          UPDATE "ticket" t
@@ -346,7 +371,8 @@ export class TicketService {
          ev.ticket_id,
          ev.owner_name,
          ev.event_name,
-         ev.outcome
+         ev.outcome,
+         (SELECT scanned_at FROM first_valid_scan) AS first_scanned_at
        FROM (SELECT 1) dummy
        LEFT JOIN evaluated ev ON TRUE`,
       [decoded.ticketId, selectedEventId, scanningUserId, decoded.eventId]
@@ -365,19 +391,36 @@ export class TicketService {
       VALID: 'Ticket verified successfully',
       ALREADY_USED: 'Ticket has already been scanned and used',
       INVALID: 'Ticket has been invalidated',
-      WRONG_EVENT: `Ticket belongs to another event (${row.event_name})`,
-      UNAUTHORIZED: 'You are not authorized to scan tickets for this event at this time',
+      WRONG_EVENT: 'Ticket belongs to another event',
+      UNAUTHORIZED: 'You are not authorized to scan this ticket for this event at this time',
     };
+
+    const includeTicketDetails =
+      (row.outcome === 'VALID' || row.outcome === 'ALREADY_USED') &&
+      row.owner_name !== null &&
+      row.event_name !== null;
+
+    const firstScannedAt =
+      row.outcome === 'ALREADY_USED' && row.first_scanned_at
+        ? row.first_scanned_at instanceof Date
+          ? row.first_scanned_at.toISOString()
+          : row.first_scanned_at
+        : undefined;
 
     return {
       valid: row.outcome === 'VALID',
       result: row.outcome,
       message: messageMap[row.outcome],
-      ticket: {
-        id: row.ticket_id,
-        ownerName: row.owner_name,
-        eventName: row.event_name,
-      },
+      ...(firstScannedAt ? { firstScannedAt } : {}),
+      ...(includeTicketDetails
+        ? {
+            ticket: {
+              id: row.ticket_id,
+              ownerName: row.owner_name!,
+              eventName: row.event_name!,
+            },
+          }
+        : {}),
     };
   }
 }

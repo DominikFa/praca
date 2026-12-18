@@ -1,0 +1,13 @@
+services:
+  db:
+    image: "postgres:18.7-alpine3.25"
+    container_name: "db"
+    environment:
+      - "POSTGRES_PASSWORD=PASSWORD" # placeholder password
+    ports:
+      - "5432:5432/tcp"
+    volumes:
+      - "pgdata:/var/lib/postgresql"
+
+volumes:
+  pgdata:

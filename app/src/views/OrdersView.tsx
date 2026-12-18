@@ -25,7 +25,27 @@ export function OrdersView() {
   };
 
   useEffect(() => {
-    loadOrders();
+    let active = true;
+    api
+      .getMyReservations()
+      .then((data) => {
+        if (active) {
+          setOrders(data);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : 'Failed to load orders');
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleConfirmPayment = async (reservationId: number) => {

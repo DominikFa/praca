@@ -68,6 +68,12 @@
   color: var(--status-danger-fg);
 }
 
+.scan-outcome-banner--warn {
+  background: var(--status-warn-bg);
+  border-color: var(--status-warn-fg);
+  color: var(--status-warn-fg);
+}
+
 .camera-off-label {
   position: absolute;
   inset: 0;

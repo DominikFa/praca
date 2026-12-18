@@ -2,6 +2,8 @@ import { NextFunction, Request, Response, Router } from 'express';
 import { AuthMiddleware } from '../middleware/authMiddleware';
 import { TicketService } from '../service/ticketService';
 import { HttpError } from '../types';
+import { parseId } from '../util/parseId';
+import {parseObjectBody} from '../util/parseObjectBody';
 
 export class TicketController {
   public readonly router: Router;
@@ -16,22 +18,16 @@ export class TicketController {
 
   private registerRoutes(): void {
     const { authenticate, requireRole } = this.authMiddleware;
+    const requireUser = [authenticate, requireRole('USER')];
 
-    this.router.get('/tickets/my', authenticate, this.getMyTickets);
+    this.router.get('/tickets/my', ...requireUser, this.getMyTickets);
     this.router.get('/tickets/scanner/events', authenticate, this.getScannerEvents);
     this.router.post('/tickets/verify', authenticate, this.verifyTicket);
     this.router.get('/tickets/:ticketId', authenticate, this.getTicketDetails);
-    this.router.post('/tickets/:ticketId/transfer', authenticate, this.transferTicket);
+    this.router.post('/tickets/:ticketId/transfer', ...requireUser, this.transferTicket);
     this.router.patch('/tickets/:ticketId/invalidate', authenticate, requireRole('ORGANIZER'), this.invalidateTicket);
   }
 
-  private parseId(raw: string, label: string): number {
-    const id = Number(raw);
-    if (!Number.isInteger(id) || id <= 0) {
-      throw new HttpError(400, `Invalid ${label}`);
-    }
-    return id;
-  }
 
   private getMyTickets = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
@@ -57,10 +53,21 @@ export class TicketController {
 
   private verifyTicket = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const { qrToken, eventId } = req.body;
+      const body = parseObjectBody(req.body);
+      if (typeof body.qrToken !== 'string' || !body.qrToken.trim()) {
+        throw new HttpError(400, 'qrToken is required');
+      }
+      if (
+        typeof body.eventId !== 'number' ||
+        !Number.isInteger(body.eventId) ||
+        body.eventId <= 0
+      ) {
+        throw new HttpError(400, 'Valid eventId is required');
+      }
+
       const result = await this.ticketService.verifyTicket(
-        qrToken,
-        Number(eventId),
+        body.qrToken.trim(),
+        body.eventId,
         req.user!.userId
       );
       res.json(result);
@@ -68,14 +75,13 @@ export class TicketController {
       next(err);
     }
   };
-
   private getTicketDetails = async (
     req: Request,
     res: Response,
     next: NextFunction
   ): Promise<void> => {
     try {
-      const ticketId = this.parseId(req.params.ticketId, 'ticketId');
+      const ticketId = parseId(req.params.ticketId, 'ticketId');
       const ticket = await this.ticketService.getTicketDetails(ticketId, req.user!.userId);
       res.json(ticket);
     } catch (err) {
@@ -89,12 +95,20 @@ export class TicketController {
     next: NextFunction
   ): Promise<void> => {
     try {
-      const ticketId = this.parseId(req.params.ticketId, 'ticketId');
-      const recipientUserId = Number(req.body.recipientUserId);
+      const ticketId = parseId(req.params.ticketId, 'ticketId');
+      const body = parseObjectBody(req.body);
+      if (
+        typeof body.recipientUserId !== 'number' ||
+        !Number.isInteger(body.recipientUserId) ||
+        body.recipientUserId <= 0
+      ) {
+        throw new HttpError(400, 'Valid recipientUserId is required');
+      }
+
       const transferred = await this.ticketService.transferTicket(
         ticketId,
         req.user!.userId,
-        recipientUserId
+        body.recipientUserId
       );
       res.json(transferred);
     } catch (err) {
@@ -108,7 +122,7 @@ export class TicketController {
     next: NextFunction
   ): Promise<void> => {
     try {
-      const ticketId = this.parseId(req.params.ticketId, 'ticketId');
+      const ticketId = parseId(req.params.ticketId, 'ticketId');
       const invalidated = await this.ticketService.invalidateTicket(ticketId, req.user!.userId);
       res.json(invalidated);
     } catch (err) {

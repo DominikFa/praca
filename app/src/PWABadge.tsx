@@ -9,10 +9,22 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 function PWABadge() {
-  const period = 60 * 60 * 1000;
+
+  const SW_UPDATE_INTERVAL_MS = Number(import.meta.env.VITE_SW_UPDATE_INTERVAL_MS);
+  if (!Number.isInteger(SW_UPDATE_INTERVAL_MS) || SW_UPDATE_INTERVAL_MS < 0) {
+    throw new Error('VITE_SW_UPDATE_INTERVAL_MS must be a non-negative integer');
+  }
+
+  const period = SW_UPDATE_INTERVAL_MS;
   const mobile = isMobileDevice();
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [showIosHint, setShowIosHint] = useState(false);
+  const [showIosHint, setShowIosHint] = useState(() => {
+    if (typeof window === 'undefined' || !isMobileDevice()) return false;
+    const isStandalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+    return !isStandalone && isIosSafari();
+  });
 
   const {
     needRefresh: [needRefresh, setNeedRefresh],

@@ -13,14 +13,12 @@ interface UserSearchDrawerProps {
   extraFields?: ReactNode;
 }
 
-export function UserSearchDrawer({
-  open,
-  title,
+function UserSearchDrawerContent({
   actionLabel,
   onClose,
   onConfirm,
   extraFields,
-}: UserSearchDrawerProps) {
+}: Omit<UserSearchDrawerProps, 'open' | 'title'>) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<UserSearchResult[]>([]);
   const [selected, setSelected] = useState<UserSearchResult | null>(null);
@@ -29,37 +27,30 @@ export function UserSearchDrawer({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open) {
-      setQuery('');
-      setResults([]);
-      setSelected(null);
-      setError(null);
-    }
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
     const trimmed = query.trim();
     if (trimmed.length < 2) {
-      setResults([]);
       return;
     }
 
+    let active = true;
     const timer = setTimeout(async () => {
       setSearching(true);
       setError(null);
       try {
         const users = await api.searchUsers(trimmed);
-        setResults(users);
+        if (active) setResults(users);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Search failed');
+        if (active) setError(err instanceof Error ? err.message : 'Search failed');
       } finally {
-        setSearching(false);
+        if (active) setSearching(false);
       }
     }, 250);
 
-    return () => clearTimeout(timer);
-  }, [query, open]);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [query]);
 
   const handleConfirm = async () => {
     if (!selected) return;
@@ -76,7 +67,7 @@ export function UserSearchDrawer({
   };
 
   return (
-    <Drawer open={open} title={title} onClose={onClose}>
+    <>
       {error && <div className="alert-error">{error}</div>}
 
       <div className="form-field">
@@ -87,16 +78,24 @@ export function UserSearchDrawer({
           placeholder="Type at least 2 characters..."
           value={query}
           onChange={(e) => {
-            setQuery(e.target.value);
+            const nextQuery = e.target.value;
+            setQuery(nextQuery);
             setSelected(null);
+            if (nextQuery.trim().length < 2) {
+              setResults([]);
+            }
           }}
         />
       </div>
 
-      {searching && <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Searching...</p>}
+      {searching && (
+        <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Searching...</p>
+      )}
 
       {!searching && query.trim().length >= 2 && results.length === 0 && (
-        <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>No matching users found.</p>
+        <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+          No matching users found.
+        </p>
       )}
 
       <div className="user-search-list">
@@ -128,11 +127,33 @@ export function UserSearchDrawer({
             type="button"
             className="btn btn-primary btn-block"
             disabled={submitting}
-            onClick={handleConfirm}
+            onClick={() => void handleConfirm()}
           >
             {submitting ? 'Processing...' : `${actionLabel} (${selected.name})`}
           </button>
         </div>
+      )}
+    </>
+  );
+}
+
+export function UserSearchDrawer({
+  open,
+  title,
+  actionLabel,
+  onClose,
+  onConfirm,
+  extraFields,
+}: UserSearchDrawerProps) {
+  return (
+    <Drawer open={open} title={title} onClose={onClose}>
+      {open && (
+        <UserSearchDrawerContent
+          actionLabel={actionLabel}
+          onClose={onClose}
+          onConfirm={onConfirm}
+          extraFields={extraFields}
+        />
       )}
     </Drawer>
   );

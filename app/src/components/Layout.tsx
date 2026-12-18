@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { isMobileDevice } from '../utils/deviceDetection';
@@ -13,33 +13,39 @@ interface NavItem {
 }
 
 export function Layout() {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const navigate = useNavigate();
   const [profileOpen, setProfileOpen] = useState(false);
   const mobileDevice = useMemo(() => isMobileDevice(), []);
 
-  if (!user) return null;
+  if (loading) {
+    return <div style={{ padding: '2rem' }}>Loading...</div>;
+  }
 
-  const navItems: NavItem[] =
-    user.role === 'ORGANIZER'
-      ? [
-          { to: '/events', label: 'Events', icon: '📅' },
-          { to: '/analytics', label: 'Analytics', icon: '📊' },
-          ...(mobileDevice ? [{ to: '/scanner', label: 'Scanner', icon: '📷' }] : []),
-        ]
-      : [
-          { to: '/events', label: 'Events', icon: '📅' },
-          { to: '/tickets', label: 'Tickets', icon: '🎟️' },
-          { to: '/orders', label: 'Orders', icon: '🧾' },
-          ...(mobileDevice ? [{ to: '/scanner', label: 'Scanner', icon: '📷' }] : []),
-        ];
+  const navItems: NavItem[] = !user
+    ? [{ to: '/events', label: 'Events', icon: '📅' }]
+    : user.role === 'ORGANIZER'
+    ? [
+        { to: '/events', label: 'Events', icon: '📅' },
+        { to: '/analytics', label: 'Analytics', icon: '📊' },
+        ...(mobileDevice ? [{ to: '/scanner', label: 'Scanner', icon: '📷' }] : []),
+      ]
+    : [
+        { to: '/events', label: 'Events', icon: '📅' },
+        { to: '/tickets', label: 'Tickets', icon: '🎟️' },
+        { to: '/orders', label: 'Orders', icon: '🧾' },
+        ...(mobileDevice ? [{ to: '/scanner', label: 'Scanner', icon: '📷' }] : []),
+      ];
 
-  const initials = user.name
-    .split(' ')
-    .map((part) => part[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
+  const initials = user
+    ? user.name
+        .split(' ')
+        .map((part) => part[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase()
+    : '';
 
   return (
     <div className="app-shell">
@@ -59,15 +65,25 @@ export function Layout() {
             {theme === 'light' ? 'Dark' : 'Light'}
           </button>
 
-          <button
-            type="button"
-            className="profile-trigger"
-            onClick={() => setProfileOpen(true)}
-            aria-label="Open profile settings"
-          >
-            <span className="profile-avatar">{initials || 'U'}</span>
-            <span>{user.name}</span>
-          </button>
+          {user ? (
+            <button
+              type="button"
+              className="profile-trigger"
+              onClick={() => setProfileOpen(true)}
+              aria-label="Open profile settings"
+            >
+              <span className="profile-avatar">{initials || 'U'}</span>
+              <span>{user.name}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              onClick={() => navigate('/login')}
+            >
+              Sign In
+            </button>
+          )}
         </div>
       </header>
 
@@ -103,7 +119,7 @@ export function Layout() {
         ))}
       </nav>
 
-      <ProfileModal open={profileOpen} onClose={() => setProfileOpen(false)} />
+      {user && <ProfileModal open={profileOpen} onClose={() => setProfileOpen(false)} />}
     </div>
   );
 }

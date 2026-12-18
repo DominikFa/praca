@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import jsQR from 'jsqr';
-import { api } from '../api/client';
+import { api, ApiError } from '../api/client';
 import { Modal } from '../components/Modal';
 import type { EventRecord, VerifyTicketResponse } from '../types';
 import { isMobileDevice } from '../utils/deviceDetection';
@@ -9,6 +9,12 @@ import './ScannerView.css';
 
 interface BarcodeDetectorLike {
   detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue: string }>>;
+}
+
+interface ScanErrorState {
+  kind: 'offline' | 'server' | 'client';
+  message: string;
+  token: string;
 }
 
 export function ScannerView() {
@@ -25,6 +31,7 @@ export function ScannerView() {
   const [manualToken, setManualToken] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [scanResult, setScanResult] = useState<VerifyTicketResponse | null>(null);
+  const [scanError, setScanError] = useState<ScanErrorState | null>(null);
 
   useEffect(() => {
     if (!isMobileDevice()) {
@@ -62,28 +69,62 @@ export function ScannerView() {
   }, [stopCamera]);
 
   const submitTokenForVerification = useCallback(
-    async (token: string) => {
-      if (!selectedEventId || busyScanRef.current) return;
+    async (token: string): Promise<boolean> => {
+      const trimmed = token.trim();
+      if (!selectedEventId || !trimmed || busyScanRef.current) return false;
       busyScanRef.current = true;
       setVerifying(true);
+      setScanError(null);
+      setScanResult(null);
+
       try {
         const result = await api.verifyTicket({
-          qrToken: token.trim(),
+          qrToken: trimmed,
           eventId: Number(selectedEventId),
         });
         setScanResult(result);
+        return true;
       } catch (err) {
-        setScanResult({
-          valid: false,
-          result: 'INVALID',
-          message: err instanceof Error ? err.message : 'Verification failed',
-        });
+        if (err instanceof ApiError && err.isOffline) {
+          setScanError({
+            kind: 'offline',
+            message: err.isTimeout
+              ? 'Request timed out. Do not reject this ticket yet — retry once the connection stabilizes.'
+              : 'Network connection lost. Ticket status could not be confirmed — retry once online.',
+            token: trimmed,
+          });
+        } else if (err instanceof ApiError && err.status >= 500) {
+          setScanError({
+            kind: 'server',
+            message:
+              'Verification service encountered a temporary server error. The ticket was not modified — please retry.',
+            token: trimmed,
+          });
+        } else {
+          setScanError({
+            kind: 'client',
+            message: err instanceof Error ? err.message : 'Verification request failed.',
+            token: trimmed,
+          });
+        }
+        return false;
       } finally {
         setVerifying(false);
       }
     },
     [selectedEventId]
   );
+
+  const handleRetryVerification = async () => {
+    if (!scanError || verifying) return;
+    const tokenToRetry = scanError.token;
+    setScanError(null);
+    busyScanRef.current = false;
+    const ok = await submitTokenForVerification(tokenToRetry);
+    if (ok) {
+      setManualToken((prev) => (prev.trim() === tokenToRetry ? '' : prev));
+    }
+  };
 
   const startCamera = async () => {
     setCameraError(null);
@@ -212,7 +253,7 @@ export function ScannerView() {
           }
         }
       } catch {
-
+        // Ignore transient frame decoding errors and continue scanning
       }
     }, 250);
 
@@ -222,12 +263,15 @@ export function ScannerView() {
   const handleManualVerify = async (e: FormEvent) => {
     e.preventDefault();
     if (!manualToken.trim()) return;
-    await submitTokenForVerification(manualToken);
-    setManualToken('');
+    const ok = await submitTokenForVerification(manualToken);
+    if (ok) {
+      setManualToken('');
+    }
   };
 
   const handleCloseResultModal = () => {
     setScanResult(null);
+    setScanError(null);
     busyScanRef.current = false;
   };
 
@@ -312,7 +356,11 @@ export function ScannerView() {
         </div>
       )}
 
-      <Modal open={Boolean(scanResult)} title="Scan Result" onClose={handleCloseResultModal}>
+      <Modal
+        open={Boolean(scanResult || scanError)}
+        title={scanError ? 'Verification Interrupted' : 'Scan Result'}
+        onClose={handleCloseResultModal}
+      >
         {scanResult && (
           <>
             <div
@@ -325,6 +373,13 @@ export function ScannerView() {
               <div style={{ fontSize: '1.35rem', fontWeight: 800 }}>{scanResult.result}</div>
               <p style={{ margin: '0.4rem 0 0', fontSize: '0.92rem' }}>{scanResult.message}</p>
             </div>
+
+            {scanResult.result === 'ALREADY_USED' && scanResult.firstScannedAt && (
+              <div style={{ fontSize: '0.88rem', marginBottom: '0.75rem' }}>
+                <strong>First verified at:</strong>{' '}
+                {new Date(scanResult.firstScannedAt).toLocaleString()}
+              </div>
+            )}
 
             {scanResult.ticket && (
               <div style={{ fontSize: '0.88rem', marginBottom: '1rem' }}>
@@ -347,6 +402,41 @@ export function ScannerView() {
             >
               Scan Next
             </button>
+          </>
+        )}
+
+        {scanError && (
+          <>
+            <div className="scan-outcome-banner scan-outcome-banner--warn">
+              <div style={{ fontSize: '1.25rem', fontWeight: 800 }}>
+                {scanError.kind === 'offline'
+                  ? 'Connection Error'
+                  : scanError.kind === 'server'
+                  ? 'Server Error'
+                  : 'Request Error'}
+              </div>
+              <p style={{ margin: '0.4rem 0 0', fontSize: '0.92rem' }}>{scanError.message}</p>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+              {(scanError.kind === 'offline' || scanError.kind === 'server') && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-block"
+                  disabled={verifying}
+                  onClick={() => void handleRetryVerification()}
+                >
+                  {verifying ? 'Retrying...' : 'Retry Verification'}
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn-block"
+                onClick={handleCloseResultModal}
+              >
+                Dismiss
+              </button>
+            </div>
           </>
         )}
       </Modal>

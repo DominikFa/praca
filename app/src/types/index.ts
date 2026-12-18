@@ -74,10 +74,25 @@ export interface TicketRecord {
   qrToken: string;
 }
 
+export interface ReservationTicketSummary {
+  id: number;
+  event_id: number;
+  reservation_id: number;
+  status: TicketStatus;
+  owner_id: number;
+  owner_name: string;
+}
+
+export interface ReservationDetailsRecord extends ReservationRecord {
+  organizer_id: number;
+  tickets: ReservationTicketSummary[];
+}
+
 export interface VerifyTicketResponse {
   valid: boolean;
   result: VerificationLogResult;
   message: string;
+  firstScannedAt?: string;
   ticket?: {
     id: number;
     ownerName: string;

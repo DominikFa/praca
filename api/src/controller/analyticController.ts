@@ -1,7 +1,7 @@
 import { NextFunction, Request, Response, Router } from 'express';
 import { AuthMiddleware } from '../middleware/authMiddleware';
 import { AnalyticService } from '../service/analyticService';
-import { HttpError } from '../types';
+import { parseId } from '../util/parseId';
 
 export class AnalyticController {
   public readonly router: Router;
@@ -23,13 +23,6 @@ export class AnalyticController {
     this.router.get('/analytics/events/:eventId/logs', ...organizerOnly, this.getEventLogs);
   }
 
-  private parseId(raw: string, label: string): number {
-    const id = Number(raw);
-    if (!Number.isInteger(id) || id <= 0) {
-      throw new HttpError(400, `Invalid ${label}`);
-    }
-    return id;
-  }
 
   private getOverview = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
@@ -46,7 +39,7 @@ export class AnalyticController {
     next: NextFunction
   ): Promise<void> => {
     try {
-      const eventId = this.parseId(req.params.eventId, 'eventId');
+      const eventId = parseId(req.params.eventId, 'eventId');
       const analytics = await this.analyticService.getEventAnalytics(eventId, req.user!.userId);
       res.json(analytics);
     } catch (err) {
@@ -56,7 +49,7 @@ export class AnalyticController {
 
   private getEventLogs = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const eventId = this.parseId(req.params.eventId, 'eventId');
+      const eventId = parseId(req.params.eventId, 'eventId');
       const resultFilter = typeof req.query.result === 'string' ? req.query.result : undefined;
       const logs = await this.analyticService.getEventVerificationLogs(
         eventId,

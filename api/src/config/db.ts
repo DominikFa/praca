@@ -1,11 +1,12 @@
 import { Pool } from 'pg';
+import { requireEnv, requirePositiveInt } from '../util/env';
 
 export const pool = new Pool({
-  host: process.env.DB_HOST || 'localhost',
-  port: Number(process.env.DB_PORT) || 5432,
-  user: process.env.DB_USER || 'postgres',
-  password: process.env.DB_PASSWORD || '1234',
-  database: process.env.DB_NAME || 'postgres',
+  host: requireEnv('DB_HOST').trim(),
+  port: requirePositiveInt('DB_PORT'),
+  user: requireEnv('DB_USER').trim(),
+  password: requireEnv('DB_PASSWORD'),
+  database: requireEnv('DB_NAME').trim(),
 });
 
-export const query = (text: string, params?: any[]) => pool.query(text, params);
+export const query = (text: string, params?: unknown[]) => pool.query(text, params);

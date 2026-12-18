@@ -2,6 +2,7 @@ import type {
   EventAnalytics,
   EventRecord,
   OrganizerOverview,
+  ReservationDetailsRecord,
   ReservationRecord,
   TicketRecord,
   UserProfile,
@@ -11,18 +12,33 @@ import type {
   VerifyTicketResponse,
 } from '../types';
 
-const BASE_URL = import.meta.env.VITE_API_URL || '/api';
+const BASE_URL = import.meta.env.VITE_API_URL?.trim();
+if (!BASE_URL) {
+  throw new Error('VITE_API_URL environment variable is required');
+}
+
+const REQUEST_TIMEOUT_MS = Number(import.meta.env.VITE_REQUEST_TIMEOUT_MS);
+if (!Number.isInteger(REQUEST_TIMEOUT_MS) || REQUEST_TIMEOUT_MS <= 0) {
+  throw new Error('VITE_REQUEST_TIMEOUT_MS must be a positive integer');
+}
 
 export class ApiError extends Error {
   public readonly status: number;
   public readonly isOffline: boolean;
+  public readonly isTimeout: boolean;
 
-  constructor(message: string, status: number, isOffline = false) {
+  constructor(message: string, status: number, isOffline = false, isTimeout = false) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.isOffline = isOffline;
+    this.isTimeout = isTimeout;
   }
+}
+
+let unauthorizedHandler: (() => void) | null = null;
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -36,14 +52,42 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     headers.set('Authorization', `Bearer ${token}`);
   }
 
+
+
+  const controller = new AbortController();
+  let timedOut = false;
+  const timeoutId = window.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, REQUEST_TIMEOUT_MS);
+
+  if (options.signal) {
+    if (options.signal.aborted) {
+      controller.abort();
+    } else {
+      options.signal.addEventListener('abort', () => controller.abort(), { once: true });
+    }
+  }
+
   let response: Response;
   try {
     response = await fetch(`${BASE_URL}${path}`, {
       ...options,
       headers,
+      signal: controller.signal,
     });
   } catch {
+    if (timedOut) {
+      throw new ApiError(
+        'The server did not respond in time. Check your connection and retry.',
+        0,
+        true,
+        true
+      );
+    }
     throw new ApiError('Unable to reach the server. Check your internet connection.', 0, true);
+  } finally {
+    window.clearTimeout(timeoutId);
   }
 
   if (response.status === 204) {
@@ -52,6 +96,15 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
+    if (
+      token &&
+      response.status === 401 &&
+      !path.startsWith('/users/login') &&
+      !path.startsWith('/users/register')
+    ) {
+      unauthorizedHandler?.();
+    }
+
     throw new ApiError(
       data.error || `Request failed with status ${response.status}`,
       response.status,
@@ -156,6 +209,11 @@ export const api = {
     }),
 
   getMyReservations: () => request<ReservationRecord[]>('/reservations/my'),
+
+  getReservationDetails: (reservationId: number) =>
+    request<ReservationDetailsRecord>(
+      `/reservations/${reservationId}`
+    ),
 
   confirmReservation: (reservationId: number) =>
     request<{ reservation: ReservationRecord; tickets: TicketRecord[] }>(

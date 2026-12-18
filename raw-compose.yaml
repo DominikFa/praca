@@ -1,0 +1,33 @@
+services:
+  db:
+    command:
+      - "postgres"
+    container_name: "db"
+    entrypoint:
+      - "docker-entrypoint.sh"
+    environment:
+      - "POSTGRES_PASSWORD=PASSWORD" # placeholder password
+      - "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+      - "GOSU_VERSION=1.20"
+      - "LANG=en_US.utf8"
+      - "PG_MAJOR=18"
+      - "PG_VERSION=18.7"
+      - "PG_SHA256=441dfae4280cae3e0425e5f876f80559fb0731c140f1aae22b3e5a54d0411bfd"
+      - "DOCKER_PG_LLVM_DEPS=llvm22-dev \t\tclang22"
+      - "PGDATA=/var/lib/postgresql/18/docker"
+    hostname: "16108abe40a7"
+    image: "postgres:18.7-alpine3.25"
+    ipc: "private"
+    logging:
+      driver: "local"
+      options: {}
+    network_mode: "bridge"
+    ports:
+      - "5432:5432/tcp"
+    volumes:
+      - "7d576c7a9f102b204ad2df597fcecfbff08662f346d58c0b814c4ed45577596a:/var/lib/postgresql"
+    working_dir: "/"
+version: "3.6"
+volumes:
+  7d576c7a9f102b204ad2df597fcecfbff08662f346d58c0b814c4ed45577596a:
+    external: true

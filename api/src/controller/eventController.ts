@@ -3,6 +3,8 @@ import { AuthMiddleware } from '../middleware/authMiddleware';
 import { EventService } from '../service/eventService';
 import { ReservationService } from '../service/reservationService';
 import { HttpError } from '../types';
+import { parseId } from '../util/parseId';
+import {parseObjectBody} from '../util/parseObjectBody';
 
 export class EventController {
   public readonly router: Router;
@@ -37,13 +39,6 @@ export class EventController {
     this.router.get('/events/:eventId/reservations', ...organizerOnly, this.getEventReservations);
   }
 
-  private parseId(raw: string, label: string): number {
-    const id = Number(raw);
-    if (!Number.isInteger(id) || id <= 0) {
-      throw new HttpError(400, `Invalid ${label}`);
-    }
-    return id;
-  }
 
   private listEvents = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
@@ -67,7 +62,7 @@ export class EventController {
 
   private getEvent = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const eventId = this.parseId(req.params.eventId, 'eventId');
+      const eventId = parseId(req.params.eventId, 'eventId');
       const event = await this.eventService.getEventById(eventId);
       res.json(event);
     } catch (err) {
@@ -77,7 +72,25 @@ export class EventController {
 
   private createEvent = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const event = await this.eventService.createEvent(req.user!.userId, req.body);
+      const body = parseObjectBody(req.body);
+      if (typeof body.name !== 'string' || typeof body.start !== 'string' || typeof body.end !== 'string') {
+        throw new HttpError(400, 'Name, start, and end must be strings');
+      }
+      if (body.description !== undefined && body.description !== null && typeof body.description !== 'string') {
+        throw new HttpError(400, 'Description must be a string');
+      }
+      if (typeof body.slots !== 'number' || typeof body.price !== 'number') {
+        throw new HttpError(400, 'Slots and price must be numbers');
+      }
+
+      const event = await this.eventService.createEvent(req.user!.userId, {
+        name: body.name,
+        description: body.description ?? undefined,
+        start: body.start,
+        end: body.end,
+        slots: body.slots,
+        price: body.price,
+      });
       res.status(201).json(event);
     } catch (err) {
       next(err);
@@ -86,8 +99,45 @@ export class EventController {
 
   private updateEvent = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const eventId = this.parseId(req.params.eventId, 'eventId');
-      const event = await this.eventService.updateEvent(eventId, req.user!.userId, req.body);
+      const eventId = parseId(req.params.eventId, 'eventId');
+      const body = parseObjectBody(req.body);
+      const updates: {
+        name?: string;
+        description?: string | null;
+        start?: string;
+        end?: string;
+        slots?: number;
+        price?: number;
+      } = {};
+
+      if (body.name !== undefined) {
+        if (typeof body.name !== 'string') throw new HttpError(400, 'Name must be a string');
+        updates.name = body.name;
+      }
+      if (body.description !== undefined) {
+        if (body.description !== null && typeof body.description !== 'string') {
+          throw new HttpError(400, 'Description must be a string or null');
+        }
+        updates.description = body.description;
+      }
+      if (body.start !== undefined) {
+        if (typeof body.start !== 'string') throw new HttpError(400, 'Start must be a string');
+        updates.start = body.start;
+      }
+      if (body.end !== undefined) {
+        if (typeof body.end !== 'string') throw new HttpError(400, 'End must be a string');
+        updates.end = body.end;
+      }
+      if (body.slots !== undefined) {
+        if (typeof body.slots !== 'number') throw new HttpError(400, 'Slots must be a number');
+        updates.slots = body.slots;
+      }
+      if (body.price !== undefined) {
+        if (typeof body.price !== 'number') throw new HttpError(400, 'Price must be a number');
+        updates.price = body.price;
+      }
+
+      const event = await this.eventService.updateEvent(eventId, req.user!.userId, updates);
       res.json(event);
     } catch (err) {
       next(err);
@@ -96,7 +146,7 @@ export class EventController {
 
   private deleteEvent = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const eventId = this.parseId(req.params.eventId, 'eventId');
+      const eventId = parseId(req.params.eventId, 'eventId');
       await this.eventService.deleteEvent(eventId, req.user!.userId);
       res.status(204).send();
     } catch (err) {
@@ -106,7 +156,7 @@ export class EventController {
 
   private listVerifiers = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const eventId = this.parseId(req.params.eventId, 'eventId');
+      const eventId = parseId(req.params.eventId, 'eventId');
       const verifiers = await this.eventService.listVerifiers(eventId, req.user!.userId);
       res.json(verifiers);
     } catch (err) {
@@ -116,12 +166,19 @@ export class EventController {
 
   private addVerifier = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const eventId = this.parseId(req.params.eventId, 'eventId');
-      const { userId, start, end } = req.body;
+      const eventId = parseId(req.params.eventId, 'eventId');
+      const body = parseObjectBody(req.body);
+      if (typeof body.userId !== 'number' || !Number.isInteger(body.userId) || body.userId <= 0) {
+        throw new HttpError(400, 'Valid userId is required');
+      }
+      if (typeof body.start !== 'string' || typeof body.end !== 'string') {
+        throw new HttpError(400, 'Start and end must be strings');
+      }
+
       const permission = await this.eventService.addVerifier(eventId, req.user!.userId, {
-        userId: Number(userId),
-        start,
-        end,
+        userId: body.userId,
+        start: body.start,
+        end: body.end,
       });
       res.status(201).json(permission);
     } catch (err) {
@@ -131,12 +188,16 @@ export class EventController {
 
   private updateVerifier = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const eventId = this.parseId(req.params.eventId, 'eventId');
-      const targetUserId = this.parseId(req.params.userId, 'userId');
-      const { start, end } = req.body;
+      const eventId = parseId(req.params.eventId, 'eventId');
+      const targetUserId = parseId(req.params.userId, 'userId');
+      const body = parseObjectBody(req.body);
+      if (typeof body.start !== 'string' || typeof body.end !== 'string') {
+        throw new HttpError(400, 'Start and end must be strings');
+      }
+
       const updated = await this.eventService.updateVerifier(eventId, req.user!.userId, targetUserId, {
-        start,
-        end,
+        start: body.start,
+        end: body.end,
       });
       res.json(updated);
     } catch (err) {
@@ -146,8 +207,8 @@ export class EventController {
 
   private removeVerifier = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const eventId = this.parseId(req.params.eventId, 'eventId');
-      const targetUserId = this.parseId(req.params.userId, 'userId');
+      const eventId = parseId(req.params.eventId, 'eventId');
+      const targetUserId = parseId(req.params.userId, 'userId');
       await this.eventService.removeVerifier(eventId, req.user!.userId, targetUserId);
       res.status(204).send();
     } catch (err) {
@@ -161,7 +222,7 @@ export class EventController {
     next: NextFunction
   ): Promise<void> => {
     try {
-      const eventId = this.parseId(req.params.eventId, 'eventId');
+      const eventId = parseId(req.params.eventId, 'eventId');
       const reservations = await this.reservationService.getEventReservations(
         eventId,
         req.user!.userId

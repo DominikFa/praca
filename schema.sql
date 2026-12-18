@@ -65,6 +65,7 @@ CREATE TABLE event (
     price numeric NOT NULL,
     CONSTRAINT event_slots_check CHECK (slots >= 0),
     CONSTRAINT event_current_occupancy_check CHECK (current_occupancy >= 0),
+    CONSTRAINT event_occupancy_le_slots_check CHECK (current_occupancy <= slots),
     CONSTRAINT event_price_check CHECK (price >= 0),
     CONSTRAINT event_organizer_id_fkey FOREIGN KEY (organizer_id) REFERENCES "user"(id)
 );

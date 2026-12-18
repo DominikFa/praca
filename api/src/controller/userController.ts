@@ -2,6 +2,7 @@ import { NextFunction, Request, Response, Router } from 'express';
 import { AuthMiddleware } from '../middleware/authMiddleware';
 import { UserService } from '../service/userService';
 import { HttpError } from '../types';
+import {parseObjectBody} from '../util/parseObjectBody';
 
 export class UserController {
   public readonly router: Router;
@@ -22,16 +23,10 @@ export class UserController {
     this.router.get('/users/search', this.authMiddleware.authenticate, this.searchUsers);
   }
 
-  private getObjectBody(req: Request): Record<string, unknown> {
-    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
-      throw new HttpError(400, 'Request body must be a JSON object');
-    }
-    return req.body as Record<string, unknown>;
-  }
 
   private register = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const body = this.getObjectBody(req);
+      const body = parseObjectBody(req.body);
       const { name, login, password } = body;
 
       if (typeof name !== 'string' || typeof login !== 'string' || typeof password !== 'string') {
@@ -48,7 +43,7 @@ export class UserController {
 
   private login = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const body = this.getObjectBody(req);
+      const body = parseObjectBody(req.body);
       const { login, password } = body;
 
       if (typeof login !== 'string' || typeof password !== 'string') {
@@ -75,7 +70,7 @@ export class UserController {
 
   private updateMe = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const body = this.getObjectBody(req);
+      const body = parseObjectBody(req.body);
       const updates: { name?: string; password?: string } = {};
 
       if (body.name !== undefined) {

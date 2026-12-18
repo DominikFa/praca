@@ -14,11 +14,22 @@ import { ReservationService } from './service/reservationService';
 import { TicketService } from './service/ticketService';
 import { UserService } from './service/userService';
 import { HttpError } from './types';
+import { requireEnv } from './util/env';
 
 export function createApp() {
   const app = express();
 
-  app.use(cors());
+  const allowedOrigins = requireEnv('CORS_ORIGIN')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+  if (allowedOrigins.length === 0) {
+    throw new Error('CORS_ORIGIN must contain at least one origin');
+  }
+
+  app.use(cors({ origin: allowedOrigins }));
+
   app.use(express.json());
 
   // Core services
@@ -50,6 +61,11 @@ export function createApp() {
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof HttpError) {
       res.status(err.statusCode).json({ error: err.message });
+      return;
+    }
+
+    if (err instanceof SyntaxError && 'body' in err) {
+      res.status(400).json({ error: 'Malformed JSON request body' });
       return;
     }
 

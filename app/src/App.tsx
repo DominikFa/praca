@@ -48,38 +48,45 @@ export function App() {
               }
             />
 
-            <Route
-              element={
-                <ProtectedRoute>
-                  <Layout />
-                </ProtectedRoute>
-              }
-            >
+            <Route element={<Layout />}>
               <Route index element={<Navigate to="/events" replace />} />
               <Route path="/events" element={<EventsView />} />
               <Route
                 path="/tickets"
                 element={
-                  <RoleRoute role="USER">
-                    <TicketsView />
-                  </RoleRoute>
+                  <ProtectedRoute>
+                    <RoleRoute role="USER">
+                      <TicketsView />
+                    </RoleRoute>
+                  </ProtectedRoute>
                 }
               />
               <Route
                 path="/orders"
                 element={
-                  <RoleRoute role="USER">
-                    <OrdersView />
-                  </RoleRoute>
+                  <ProtectedRoute>
+                    <RoleRoute role="USER">
+                      <OrdersView />
+                    </RoleRoute>
+                  </ProtectedRoute>
                 }
               />
-              <Route path="/scanner" element={<ScannerView />} />
+              <Route
+                path="/scanner"
+                element={
+                  <ProtectedRoute>
+                    <ScannerView />
+                  </ProtectedRoute>
+                }
+              />
               <Route
                 path="/analytics"
                 element={
-                  <RoleRoute role="ORGANIZER">
-                    <AnalyticsView />
-                  </RoleRoute>
+                  <ProtectedRoute>
+                    <RoleRoute role="ORGANIZER">
+                      <AnalyticsView />
+                    </RoleRoute>
+                  </ProtectedRoute>
                 }
               />
             </Route>

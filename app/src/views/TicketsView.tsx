@@ -32,7 +32,7 @@ function writeCachedTickets(userId: number, tickets: TicketRecord[]): string {
 }
 
 export function TicketsView() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const [tickets, setTickets] = useState<TicketRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -58,19 +58,22 @@ export function TicketsView() {
     };
   }, []);
 
-  const loadTickets = useCallback(async () => {
-    if (!user) return;
-    setLoading(true);
-    setError(null);
-
+  const fetchTicketsForUser = useCallback(async (userId: number) => {
     try {
       const data = await api.getMyTickets();
       setTickets(data);
-      const syncedAt = writeCachedTickets(user.id, data);
+      const syncedAt = writeCachedTickets(userId, data);
       setLastSyncedAt(syncedAt);
       setIsOfflineData(false);
+      setError(null);
     } catch (err) {
-      const cached = readCachedTickets(user.id);
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        setTickets([]);
+        setError(err.message);
+        await logout();
+        return;
+      }
+      const cached = readCachedTickets(userId);
       if (cached) {
         setTickets(cached.tickets);
         setLastSyncedAt(cached.cachedAt);
@@ -84,14 +87,30 @@ export function TicketsView() {
             : 'Failed to load tickets'
         );
       }
+    }
+  }, [logout]);
+
+  const loadTickets = useCallback(async () => {
+    if (!user) return;
+    setLoading(true);
+    setError(null);
+    try {
+      await fetchTicketsForUser(user.id);
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user, fetchTicketsForUser]);
 
   useEffect(() => {
-    void loadTickets();
-  }, [loadTickets]);
+    if (!user) return;
+    let active = true;
+    fetchTicketsForUser(user.id).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user, fetchTicketsForUser]);
 
   const openQrModal = async (ticket: TicketRecord) => {
     setActiveTicket(ticket);

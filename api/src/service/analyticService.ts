@@ -252,7 +252,7 @@ export class AnalyticService {
         ticketId: row.ticket_id,
         scanningUserId: row.scanning_user_id,
         scannerName: row.scanner_name,
-        scannerMaskedLogin: UserService.maskLogin(row.scanner_login),
+        scannerMaskedLogin: UserService.maskLogin(row.scanner_login ?? ''),
         scannedAt: row.scanned_at,
         result: row.result,
       }));

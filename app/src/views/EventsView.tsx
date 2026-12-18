@@ -40,14 +40,15 @@ export function EventsView() {
   const [addVerifierOpen, setAddVerifierOpen] = useState(false);
   const [permStart, setPermStart] = useState('');
   const [permEnd, setPermEnd] = useState('');
+  const [submittedSearch, setSubmittedSearch] = useState('');
 
-  const loadEvents = async () => {
+  const loadEvents = async (queryOverride = submittedSearch) => {
     setLoading(true);
     setError(null);
     try {
       const data = isOrganizer
         ? await api.listMyEvents()
-        : await api.listEvents({ upcoming: upcomingOnly, search });
+        : await api.listEvents({ upcoming: upcomingOnly, search: queryOverride });
       setEvents(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load events');
@@ -57,22 +58,51 @@ export function EventsView() {
   };
 
   useEffect(() => {
-    loadEvents();
-  }, [isOrganizer, upcomingOnly]);
+    let active = true;
+    const req = isOrganizer
+      ? api.listMyEvents()
+      : api.listEvents({ upcoming: upcomingOnly, search: submittedSearch });
+
+    req
+      .then((data) => {
+        if (active) {
+          setEvents(data);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : 'Failed to load events');
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isOrganizer, upcomingOnly, submittedSearch]);
 
   const handleSearchSubmit = (e: FormEvent) => {
     e.preventDefault();
-    loadEvents();
+    setLoading(true);
+    setSubmittedSearch(search);
   };
 
   const openBooking = (ev: EventRecord) => {
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    if (isOrganizer) return;
     setBookingEvent(ev);
     setQuantity(1);
     setBookingError(null);
   };
 
   const handleReserve = async (payImmediately: boolean) => {
-    if (!bookingEvent) return;
+    if (!bookingEvent || !user || isOrganizer) return;
     setBookingLoading(true);
     setBookingError(null);
     try {
@@ -179,9 +209,13 @@ export function EventsView() {
 
   const handleRemoveVerifier = async (targetUserId: number) => {
     if (!verifierEvent) return;
-    await api.removeVerifier(verifierEvent.id, targetUserId);
-    const list = await api.listVerifiers(verifierEvent.id);
-    setVerifiers(list);
+    try {
+      await api.removeVerifier(verifierEvent.id, targetUserId);
+      const list = await api.listVerifiers(verifierEvent.id);
+      setVerifiers(list);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to remove verifier');
+    }
   };
 
   return (
@@ -212,7 +246,7 @@ export function EventsView() {
           <button
             type="button"
             className={`btn ${upcomingOnly ? 'btn-secondary' : ''}`}
-            onClick={() => setUpcomingOnly((prev) => !prev)}
+            onClick={() => { setLoading(true); setUpcomingOnly((prev) => !prev); }}
           >
             {upcomingOnly ? 'Upcoming' : 'All Events'}
           </button>
@@ -267,7 +301,11 @@ export function EventsView() {
                       disabled={soldOut}
                       onClick={() => openBooking(ev)}
                     >
-                      {soldOut ? 'Sold Out' : 'Reserve Tickets'}
+                      {soldOut
+                        ? 'Sold Out'
+                        : !user
+                        ? 'Sign in to Reserve'
+                        : 'Reserve Tickets'}
                     </button>
                   ) : (
                     <>
@@ -429,7 +467,7 @@ export function EventsView() {
             <input
               id="ev-slots"
               type="number"
-              min={editingEvent ? editingEvent.current_occupancy : 1}
+              min={editingEvent ? Math.max(1, editingEvent.current_occupancy) : 1}
               className="input"
               value={formSlots}
               onChange={(e) => setFormSlots(Number(e.target.value))}

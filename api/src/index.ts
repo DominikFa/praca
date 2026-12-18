@@ -1,20 +1,22 @@
-import dotenv from 'dotenv';
-dotenv.config();
-
+import 'dotenv/config';
 import { createApp } from './app';
 import { pool } from './config/db';
+import { requirePositiveInt } from './util/env';
 
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = requirePositiveInt('PORT');
+const RESERVATION_EXPIRATION_INTERVAL_MS = requirePositiveInt(
+  'RESERVATION_EXPIRATION_INTERVAL_MS'
+);
 
 async function bootstrap() {
   await pool.query('SELECT 1');
   console.log('Connected to PostgreSQL');
 
   const { app, reservationService } = createApp();
-  reservationService.startExpirationWorker(60_000);
+  reservationService.startExpirationWorker(RESERVATION_EXPIRATION_INTERVAL_MS);
 
   app.listen(PORT, () => {
-    console.log(`API server listening on http://localhost:${PORT}/api`);
+    console.log(`API server listening on port ${PORT} (/api)`);
   });
 }
 
